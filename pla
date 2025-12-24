@@ -1,0 +1,2089 @@
+/**********************************************
+ * codi de proves
+ * Verso 6.6
+ * Es crea un enllaç al pasar per sobre data creada a l'acta corresponent, s'omple amb data de l'actuació, hora inici, hora d'acabament.
+ * Posa motiu actuació a calendari personal compartit amb centres.
+ * Quan es cancela event a sheet, esborra tot el pack generat al calendari i acta i omple calendari amb tasques.
+ * Possibilitat de posar 1,5 a durada visita
+ * Per fer: Sincronitzada amb calendari, de tal forma que si canvies hora final al calendari, també el canvies a l'acta
+ *          Possibilitat de posar temps a preparació i redacció acta.
+ * Si canvies cel·la o grup de cel·les, automàticament es canvia nombre A a calendari segons columna actual  i escriu a la pestanya acta correcta.
+ * * Versió 6.5
+ * - Solucionat uns problemes amb els títols de les actes que feia que no revises algunes actes bé.
+ * Versió 6.4
+ * - Canvi en la nomelatura de les visites segons noves instruccions.
+ * - Crea l'esdeveniment al calendari del pla de treball i és opcional al personal
+ *
+ * Versió 6.3
+ * - Afageix un missatge on es demana el motiu de la visita per escriure-ho al calendari del pla de treball
+ Versió 6.2
+- S'ha afegit al funcionalitat que actualitza el cronograma en funció de les dades
+ Versió 6.1
+-S'ha canviat el missatge escrit al calendari
+- Canvis al full de DADES!! Ara s'introdueixen dos calendaris i crea dos esdeveniments diferents, un al pla de treball i un altre al personal
+ Versió 6.
+- No s'utilitza oculta_setmana(), Crea_estructura(),
+- S'ha actualitzat la revisió d'actes al nou model d'actes
+- S'han eliminat les pestanyes de l'assessorament i la funció de crear l'estructura de carpetes.
+Versió 5: Canvis 2023-2024.
+- fa les funcions anteriors
+- Aquest aversió crea el pla de treball de cada centre
+- Oculta la setmana a mesura que van passant.
+- S'ha de mirar que els activadors estiguin configurats (onOpen i ocultaSetmana)
+
+
+/*
+Versió 3 
+- Aefgir alarma 5 minuts abans del desplaçament d'anada.
+
+
+******
+Versió 2 - 05/10/22
+- Arreglat acta concertada (es diferent a la pública i estat de centers no funcionava)
+- Verifica i llista si tens algun event abans de crear el nou
+*******
+
+
+Versió 1 -
+
+
+*/
+
+
+
+
+/****************************
+ * Constants
+ *
+ ***************************** */
+
+
+const NOM_SHEET_ESTAT     = 'Estat centres'; //noom de la pestanya per l'estat i el calendari
+const NOM_SHEET_CRON      = 'Cronograma'; //noom de la pestanya per l'estat i el calendari
+const NOM_SHEET_DADES     = 'Dades';
+const NOM_SHEET_PLA_TR    = 'Pla de treball';
+const NOM_SHEET_SESSIONS  = 'Sessions';
+
+
+//Estat
+const COLUMN_CENTRE   = 1;   // a la pestanya estat, columna on estan els centres      
+const COLUMN_HORA     = 3;
+const COLUMN_VISITES  = 4;
+const COLUMN_MAXVISITES  = COLUMN_VISITES + 28;
+const ROW_CENTRES     = 3; //cela on comença el primer centre
+const ROW_NUMVISITA   = 2;
+const NEW_ACTA        = false;
+const TIME_REMINDER   = 5; //temps en minuts
+const ESTAT_RANGE_DATES = "D3:V";
+
+
+
+
+//Cronograma
+const CR_COL_CENTRE  = 1;
+const CR_COL_VISIT   = 2;
+const CR_COL_INI_CAL = 3;
+const CR_COL_FIN_CAL = 42;
+const CR_ROW_CENTRE  = 3;
+const CR_ROW_SETMANA = 2;
+const CR_ROW_INI_DATA = CR_ROW_SETMANA+1;
+const CR_RANGE_DATES = "C3:AR";
+
+
+//Pla treball
+const PL_CEL_CENTRE   = 'A2';
+const PL_CEL_NUMVISIT = 'D1';
+const PL_CEL_ASSINDV  = 'B24';
+const PL_CEL_SX       = 'B25';
+const PL_RANGE_CAL    = 'E23:AV23'
+
+
+//Contats configuració
+const CALENDAR_ID   = 'B2';
+const CALENDAR_PLA_ID = 'B3';
+const DURADA_REUNIO = 'B4';
+const ORIGEN        = 'B5';
+const OFFSET        = 'B6';
+const DESP_ANADA    = 'B7';
+const DESP_TORNADA  = 'B8';
+const ACTA          = 'B9';
+const ENVIAR        = 'B10';
+const COLOR_EVENT   = 'B11';
+const COLOR_DESP    = 'B12';
+const COLOR_PLA_TREB = 'B13';
+const COLOR_VPROG   = 'B14';
+const COLOR_VFET    = 'B15';
+const COLOR_VFINI   = 'B16';
+const NOM_MENTOR    = 'B17';
+const NUM_VISITA    = 'E';
+const COL_LINK_PDT  = 6;
+const DADES_CEL_ID  = 'C6';
+
+
+//Contats caracterítiques centres
+const C_CENTRE      = 1;
+const C_DESTINACIO  = 2;
+const C_TEMPS       = 3;
+const C_GUESTS      = 4;
+const C_CODICENTRE  = 5;
+
+
+//Const date renió
+const D_INIDESP     = 0;
+const D_INIREUNIO   = 1;
+const D_FINREUNIO   = 2;
+const D_FINDESP     = 3;
+const D_NUMVISITA   = 4;
+
+
+//const acta
+const A_DATA        = 0;
+const A_HORAIN      = 1;
+const A_HORAFIN     = 2;
+const ASSISTENTS    = 3;
+const ASSISTENTS2   = 4;
+const TEMES         = 5;
+const ACORDS        = 6;
+const ACTA_CELL_REUNIO = 'A6';
+const ACTA_CELL_ADOC   = 'A28';
+const ACTA_CELL_AIND   = 'A37';
+const ACTA_CELL_CODOC  = 'A47';
+const ACTA_CELL_FORM   = 'A58';
+const TIPUS_ACTA_REUNIO = 1;
+const TIPUS_ACTA_ADOC   = 2;
+const TIPUS_ACTA_AIND   = 3;
+const TIPUS_ACTA_CODOC  = 4;
+const TIPUS_ACTA_FORM   = 5;
+
+
+
+
+
+
+//Variables globals
+var Cancelat = false;
+
+
+
+
+/*********************************************
+ *
+ * UI FUNCTION
+ *
+ *
+ *********************************************/
+
+
+function onOpen() {
+  var ui = SpreadsheetApp.getUi();
+
+
+      ui.createMenu('prova eines mentor')
+      .addItem('Crea event', 'Crea_Event')
+      .addItem('Actualitza estat visites', 'Update_EstatCentresMan') 
+      .addItem('Obrir acta de la cel·la', 'OpenActaFromSelectedCell')        
+      .addSeparator()
+      //.addItem('Crea estructura', 'Crea_estructura')
+      .addToUi();
+}
+
+
+/****
+ *
+ *
+ * Oculta les columnes a cronograma quan pasin les setmanes
+ *
+ */
+
+
+function oculta_setmana(){
+
+
+  //obté el numero de setmana actual
+  var dataActual = new Date();
+  var unJan = new Date(dataActual.getFullYear(), 0, 1);
+  var numSetmana = Math.ceil(((dataActual - unJan) / 86400000 + unJan.getDay() + 1) / 7);
+
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetCrono = ss.getSheetByName(NOM_SHEET_CRON);
+
+
+  for(var i=CR_COL_INI_CAL;i<sheetCrono.getLastColumn();i++){
+      var calendari = sheetCrono.getRange(CR_ROW_SETMANA,i).getValue();
+      if((calendari == numSetmana) && (
+          (!sheetCrono.isColumnHiddenByUser(i-1)) && (i-1>=CR_COL_INI_CAL)) ||
+          ((calendari == 52)&& (numSetmana == 1)) )
+      {
+        sheetCrono.hideColumns(i-1);
+        return;
+      }
+  }
+ 
+}
+
+
+/****************************
+ *
+ *
+ * Crea estructura de documents
+ *
+ ******************/
+ function Crea_estructura (){
+
+
+  var ui = SpreadsheetApp.getUi();
+
+
+  var response = ui.alert("Aquesta funció crearà l'estructura de pla de treball i ho vincularà amb el document actual. Vols continuar?",ui.ButtonSet.YES_NO);
+  if(response == ui.Button.NO){
+    return;
+  }
+
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var folder = crearCarpeta();
+  if(folder == false){
+    ui.alert("Error: La carpeta '" + Get_Dataconfing(NOM_MENTOR) + "' ya existeix. Si vols tornar a crear la carpeta, borra-la manualment i torna a provar-ho");
+    return;
+  }
+
+
+  var i = ROW_CENTRES;
+  while(sheetEstat.getRange(i,COLUMN_CENTRE).getValue() != ""){
+    creaFullCacul(folder,sheetEstat.getRange(i,COLUMN_CENTRE).getValue(), i-ROW_CENTRES);
+    i++;
+  }
+ 
+
+
+  // Després de crear la estructura, no tornis a mostrar l'opció al menú
+  ui.alert('El procés ha finalitzat correctament');
+
+
+ }
+
+
+ function crearCarpeta() {
+  var nomFolder = Get_Dataconfing(NOM_MENTOR);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ssID = ss.getId();
+  var folderRoot = DriveApp.getFileById(ssID).getParents().next();
+
+
+  var existeix = false;
+
+
+  var folders = folderRoot.getFolders();
+
+
+  while (folders.hasNext()) {
+    var folder = folders.next();
+    if (folder.getName() === nomFolder) {
+      existeix = true;
+      break;
+    }
+  }
+
+
+  if(existeix){
+      Logger.log("Error: La carpeta '" + nomFolder + "' ya existeix. Si vols tornar a crear la carpeta, borra-la manualment primer "); //TODO. Canviar per UI....
+      newFolder = false;
+    }else{
+      var newFolder = folderRoot.createFolder(nomFolder);
+    }
+
+
+  return(newFolder)
+}
+
+
+function creaFullCacul(folder, nom, numCentre) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var newSS = SpreadsheetApp.create(nom + " - Pla de Treball");
+  Logger.log("ha creat el full nou "+newSS.getName());
+  //copia les plantilles
+  var sheetPlaTreball = ss.getSheetByName(NOM_SHEET_PLA_TR);
+  var sheetSessions = ss.getSheetByName(NOM_SHEET_SESSIONS);
+ 
+  sheetPlaTreball.copyTo(newSS);
+  sheetSessions.copyTo(newSS);
+
+
+  //canvia el nom de les fulles i borra la primera.
+  var sheets = newSS.getSheets();
+  var full = [];
+  if (sheets.length > 1) {
+      full[0] = sheets[0].getName();
+      full[1] = sheets[1].setName(NOM_SHEET_PLA_TR);;
+      full[2] = sheets[2].setName(NOM_SHEET_SESSIONS);
+
+
+  }else{
+    Logger.log("El full de càlcul no té fulles. Error al copiar");
+  }
+
+
+
+
+  newSS.deleteSheet(newSS.getSheetByName(full[0]));
+
+
+  var sheetPlaTreNew = newSS.getSheetByName(NOM_SHEET_PLA_TR);
+  var sheetSessNew = newSS.getSheetByName(NOM_SHEET_SESSIONS);
+
+
+  //sheetPlaTreNew.setName(NOM_SHEET_PLA_TR);
+  //sheetSessNew.setName(NOM_SHEET_SESSIONS);
+
+
+  //Personalitza el nom i les visites del full  
+  sheetPlaTreNew.getRange(PL_CEL_CENTRE).setValue(nom);
+
+
+  var numCentreDades = numCentre + Get_Dataconfing(OFFSET);
+ 
+  sheetPlaTreNew.getRange(PL_CEL_NUMVISIT).setValue(Get_Dataconfing(NUM_VISITA+numCentreDades));
+ 
+  // Mover el nou full de càlcul a la carpeta de destí
+  var arxiuNou = DriveApp.getFileById(newSS.getId());
+  folder.addFile(arxiuNou);
+  DriveApp.getRootFolder().removeFile(arxiuNou);
+
+
+   // Agafa el link del nou doc i copia'l al dades
+  var linkNewSS = newSS.getUrl();
+  var sheetDades = ss.getSheetByName(NOM_SHEET_DADES);
+  sheetDades.getRange(numCentreDades,COL_LINK_PDT).setValue(linkNewSS);
+
+
+ //Actualitza els valors de cronograma i vincula les dades al full nou.
+  var sheetCrono = ss.getSheetByName(NOM_SHEET_CRON);
+  sheetCrono.getRange(numCentre+CR_ROW_CENTRE,CR_COL_CENTRE).setFormula('=HYPERLINK("' + linkNewSS + '";"' + nom +'")');
+
+
+  //Formula per actualitzar si fan subxarxa,assessorament individidual i nombre de visites
+  sheetCrono.getRange(numCentre+CR_ROW_CENTRE,CR_COL_SUBXAR).setFormula('=IMPORTRANGE(Dades!F'+numCentreDades+';"'+NOM_SHEET_PLA_TR+'!'+PL_CEL_SX+'")');
+  sheetCrono.getRange(numCentre+CR_ROW_CENTRE,CR_COL_INDV).setFormula('=IMPORTRANGE(Dades!F'+numCentreDades+';"'+NOM_SHEET_PLA_TR+'!'+PL_CEL_ASSINDV+'")');
+  sheetCrono.getRange(numCentre+CR_ROW_CENTRE,CR_COL_INI_CAL).setFormula('=IMPORTRANGE(Dades!F'+numCentreDades+';"'+NOM_SHEET_PLA_TR+'!'+PL_RANGE_CAL+'")');
+  sheetCrono.getRange(numCentre+CR_ROW_CENTRE,CR_COL_VISIT).setFormula('=IMPORTRANGE(Dades!F'+numCentreDades+';"'+NOM_SHEET_PLA_TR+'!'+PL_CEL_NUMVISIT+'")');
+
+
+}
+ 
+
+
+
+
+/*********************************************
+ *
+ * menu 1: Crea Event
+ *
+ *
+ *********************************************/
+
+
+function Crea_Event(){
+  var date = Set_TimeEvent();
+  if(Cancelat == false){
+    Crea_event_calendari(date);
+  }
+}
+
+
+function Set_TimeEvent (){
+
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getActiveSheet();
+  var currentCell = SpreadsheetApp.getCurrentCell();
+  var row = currentCell.getRow();
+  var column = currentCell.getColumn();
+  //mira la data
+  var data = currentCell.getValue();
+  var ui = SpreadsheetApp.getUi();
+  var calendarPla = CalendarApp.getCalendarById(Get_Dataconfing(CALENDAR_PLA_ID));
+
+
+  //Agafa l'hora mantenint fila, però de la columna pertinent
+  var hora_text = sheet.getRange(row, COLUMN_HORA).getValue().toString();
+  if((hora_text < 8)||(hora_text > 19)){
+    response = ui.alert('L\'hora de la visita està fora de l\'horari lectiu. Segur que vols continuar? ', ui.ButtonSet.YES_NO);
+    if(response == ui.Button.NO){
+      Cancelat = true;
+    }
+  }
+  var hora = hora_text.substring(0,hora_text.indexOf(":"));
+  var minuts = hora_text.substring(hora_text.indexOf(":") + 1,hora_text.length);
+
+
+  //Crea la data i hores de reunió i desplaçaments
+
+
+  // Data inici reunió
+  var date = [];
+  date[D_INIREUNIO] = new Date(data);
+  date[D_INIREUNIO].setHours(hora);
+  date[D_INIREUNIO].setMinutes(minuts);
+  
+  // Data fi reunió (accepta hores decimals, ex: 1.5 o 1,5)
+var durHores = parseFloat(String(Get_Dataconfing(DURADA_REUNIO)).replace(',', '.')) || 1;
+var durMin   = Math.round(durHores * 60);
+date[D_FINREUNIO] = new Date(date[D_INIREUNIO].getTime() + durMin * 60000);
+
+
+  // Data desplaçament anada
+  date[D_INIDESP] = new Date(date[D_INIREUNIO]);
+  date[D_INIDESP].setMinutes(date[D_INIDESP].getMinutes() - Get_Datacentre(C_TEMPS));
+
+
+  // Data desplaçament tornada
+  date[D_FINDESP] = new Date(date[D_FINREUNIO]);
+  date[D_FINDESP].setMinutes(date[D_FINREUNIO].getMinutes() + Get_Datacentre(C_TEMPS));
+  // Guarda el número de visita per fer el text de l'event
+  date[D_NUMVISITA] = sheet.getRange(ROW_NUMVISITA, column).getValue()
+
+
+
+
+  //Comprova si hi ha algun event a la mateixa hora
+  var existevent = calendarPla.getEvents(date[D_INIREUNIO],date[D_FINREUNIO]);
+ // var TODELlength = existevent.length;
+  if(existevent.length>0){ //hi ha algun event
+    var missatge = 'Aquesta visita et coincideix amb '+ existevent.length + ' events:\n';
+    for(var i=0;i<existevent.length;i++){
+      missatge += existevent[i].getTitle();
+      missatge += '\n';
+    }
+    response = ui.alert(missatge +  'Vols continuar igualment?', ui.ButtonSet.YES_NO);
+  }
+
+
+  if (response == ui.Button.NO) {
+      Cancelat = true;
+  }
+  else if(date[D_INIREUNIO]<new Date()){
+    var response = ui.alert('Data anterior a avuí:','Estàs apunt de crear un event amb data anterior a avui. Vols continuar?', ui.ButtonSet.YES_NO);
+     if (response == ui.Button.NO) {
+      Cancelat = true;
+    }
+  }else if(data.toString().length == 0){ //hi ha data
+    var response = ui.alert('No es troba cap data. L\'has introduït correctament i ets a la cela correcta?', ui.ButtonSet.OK);
+    Cancelat = true;
+  }
+  if(Cancelat){
+    ui.alert('Creació de l\'event cancelat');
+  }
+
+
+  return date;
+}
+
+
+
+
+function Crea_event_calendari (dades) {
+
+
+  var ui = SpreadsheetApp.getUi();
+  var calendarPla = CalendarApp.getCalendarById(Get_Dataconfing(CALENDAR_PLA_ID));
+  var eventduplicat = false;
+  var motiu_visita = "";   // <-- declara la variable aquí
+  if(Get_Dataconfing(CALENDAR_ID)!=''){
+    var calendar = CalendarApp.getCalendarById(Get_Dataconfing(CALENDAR_ID));
+    eventduplicat = true;
+  }
+ 
+  var cancel = true;
+
+
+ 
+  var resposta = ui.prompt('Introdueix el motiu de la visita:', ui.ButtonSet.OK_CANCEL);
+
+
+  // Si el usuario hace clic en "OK", obtener el texto y almacenarlo en una variable
+  if (resposta.getSelectedButton() == ui.Button.OK) {
+    var motiu_visita = resposta.getResponseText();
+    cancel = false;
+    // NOTE minimal, només el motiu
+  //SpreadsheetApp.getCurrentCell().setNote( // <--- AFEGIR AQUÍ, deixa motiu a nota de cel·la
+  //String(motiu_visita).trim()
+  var cell0 = SpreadsheetApp.getCurrentCell();
+  var startHHMM = Utilities.formatDate(dades[D_INIREUNIO], Session.getScriptTimeZone(), "HH:mm");
+  var endHHMM   = Utilities.formatDate(dades[D_FINREUNIO],  Session.getScriptTimeZone(), "HH:mm");
+
+cell0.setNote(
+  String(motiu_visita).trim() +
+  "\n@TIME " + startHHMM + "-" + endHHMM
+);
+ 
+  }else{
+    return;
+  }
+
+
+  //Event visita calendari personal
+    var titlePersonal = 'Actuació Mentor digital - ' + Get_Datacentre(C_CENTRE) + ' - ' + motiu_visita;
+    
+
+
+
+    //Event visita pla de treball
+    var titlePla = Get_Datacentre(C_CODICENTRE) +'.A' + dades[D_NUMVISITA] + ' ';
+    titlePla += Get_Datacentre(C_CENTRE) + ' - ' + motiu_visita;
+
+
+
+
+//Mostra missatge de confirmació
+  var response = ui.alert('Es crearà el següent event:', titlePla + ' en data '+ dades[D_INIREUNIO] +  'Vols continuar?', ui.ButtonSet.YES_NO);
+
+
+  if (response == ui.Button.YES) {
+    cancel = false;
+  }
+  if(cancel == false){
+  //Crea event visita al calendari personal, si hi ha l'ID al sheet dades.
+    if(eventduplicat){
+      Logger.log('PERSONAL title = ' + titlePersonal); // per verificar
+      var event = calendar.createEvent(
+                      titlePersonal,                //titol event
+                      dades[D_INIREUNIO],   //Hora inici  
+                      dades[D_FINREUNIO],    //Hora fin
+                      {
+                        guests: Get_Datacentre(C_GUESTS),
+                        sendInvites: Get_Dataconfing(ENVIAR),
+                      }
+                    );
+     
+      event.setColor(Get_Dataconfing(COLOR_EVENT))
+    }
+
+
+//Crea Events de preparació i acta
+    if(Get_Dataconfing(ACTA)== true ){
+        //Crea Preparació visita centre
+        title = 'T: Preparació actuació ' + dades[D_NUMVISITA] + ' amb el centre ' + Get_Datacentre(C_CENTRE);
+        var milis_per_min = 1000*60;
+        var hora_ini = new Date(dades[D_INIDESP].getTime() - (milis_per_min * 60));
+
+
+        Logger.log(' hora %s',hora_ini);
+        event = calendarPla.createEvent(
+                          title,                //titol event
+                          (hora_ini),   //Hora inici  
+                          dades[D_INIDESP],    //Hora fin
+                        );
+     
+        //Crea event acta visita centre
+        title = 'T: Redactar acta actuació ' + dades[D_NUMVISITA] + ' amb el centre ' + Get_Datacentre(C_CENTRE);
+        var hora_fin = new Date(dades[D_FINDESP].getTime() + milis_per_min * 30)
+        event = calendarPla.createEvent(
+                          title,                //titol event
+                          (dades[D_FINDESP]),   //Hora inici  
+                          hora_fin,             //Hora fin
+                        );
+    }
+
+
+    //Crea event desplaçament
+    if(Get_Dataconfing(DESP_ANADA)== true ){
+
+
+      title = 'Desplaçament ' + Get_Dataconfing(ORIGEN) + ' - ' + Get_Datacentre(C_DESTINACIO);
+      event = calendarPla.createEvent(
+                      title,                //titol event
+                      dades[D_INIDESP],   //Hora inici  
+                      dades[D_INIREUNIO],    //Hora fin
+                    );
+      event.addPopupReminder(TIME_REMINDER);
+      if(Get_Dataconfing(ORIGEN) != Get_Datacentre(C_DESTINACIO)){
+        event.setColor(Get_Dataconfing(COLOR_DESP));
+      }
+    }
+    //Event desplaçament tornada
+    if(Get_Dataconfing(DESP_TORNADA)== true ){
+      title = 'Desplaçament ' + Get_Datacentre(C_DESTINACIO) + ' - ' + Get_Dataconfing(ORIGEN);
+      event = calendarPla.createEvent(
+                      title,                //titol event
+                      dades[D_FINREUNIO],   //Hora inici  
+                      dades[D_FINDESP],    //Hora fin
+                    );
+      if(Get_Dataconfing(ORIGEN) != Get_Datacentre(C_DESTINACIO)){
+        event.setColor(Get_Dataconfing(COLOR_DESP));
+      }
+    }
+
+
+    /******* Crea event al calendari del pla de treball **/
+//Event visita
+//title = Get_Datacentre(C_CODICENTRE) +'.V ' + dades[D_NUMVISITA] + ': ';
+//title += Get_Datacentre(C_CENTRE) + ' - ' + '';
+var event = calendarPla.createEvent(
+                titlePla,                //titol event
+                dades[D_INIREUNIO],      //Hora inici  
+                dades[D_FINREUNIO]       //Hora fin
+              );
+
+event.setColor(Get_Dataconfing(COLOR_PLA_TREB));
+
+
+// --- Converteix la cel·la de la data en un hipervincle a l’acta
+// --- Converteix la cel·la de la data en un ENLLAÇ NATIU (RichText) a l’acta
+var cell = SpreadsheetApp.getCurrentCell();
+// 🆕 👇 IMPORTANT: eliminar validació de data perquè no surti el calendari
+cell.clearDataValidations();
+var url  = LinkActaVisitUrl(dades[D_NUMVISITA]);
+
+if (url) {
+  cell.setRichTextValue(
+    SpreadsheetApp.newRichTextValue()
+      .setText(Utilities.formatDate(dades[D_INIREUNIO], Session.getScriptTimeZone(), "dd/MM/yyyy"))
+      .setLinkUrl(url)
+      .build()
+  );
+cell.setNumberFormat('@');
+}
+
+FillActaHeader_(dades[D_NUMVISITA], dades[D_INIREUNIO], dades[D_FINREUNIO]);
+
+
+// Manté el color i mostra missatge
+SpreadsheetApp.getCurrentCell().setBackground(Get_Dataconfing(COLOR_VPROG));
+ui.alert('Event creat correctament');
+
+}
+else{
+  ui.alert('Creació de l\'event cancelat');
+}
+}
+
+/******************************************************
+ *
+ *  Menu 2: Actualitza estat visites
+ *
+ *
+ *****************************************************/
+function Update_Cronograma() {
+  // Fulls
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var sheetCrono = ss.getSheetByName(NOM_SHEET_CRON);
+
+  // Dades d'"Estat centres"
+  var rangoDades = sheetEstat.getRange(ESTAT_RANGE_DATES);
+  var valorDades = rangoDades.getValues();
+
+  // Neteja el cronograma
+  sheetCrono.getRange(CR_RANGE_DATES).clearContent();
+
+  // Recorre totes les cel·les de dates
+  for (var i = 0; i < valorDades.length; i++) {
+    for (var j = 0; j < valorDades[i].length; j++) {
+
+      // Llegeix la data encara que hi hagi HYPERLINK("…";"dd/MM/yyyy") o text pla
+      var raw = valorDades[i][j];
+      var fecha = parseCellDate_({
+        getValue:        function(){ return raw; },
+        getDisplayValue: function(){ return raw; }
+      });
+
+      if (fecha) {
+        // Usa la teva funció no-ISO
+        var numeroSemana = getWeekNumber(fecha);
+
+        // Troba la columna de la setmana a la capçalera del cronograma
+        var columnaCronograma = CR_COL_FIN_CAL + 1; // fallback al final
+        for (var col = CR_COL_INI_CAL; col <= CR_COL_FIN_CAL; col++) {
+          if (numeroSemana == sheetCrono.getRange(CR_ROW_SETMANA, col).getValue()) {
+            columnaCronograma = col;
+            break;
+          }
+        }
+
+        // Marca la casella (fila 3+offset i columna trobada)
+        sheetCrono.getRange(CR_ROW_INI_DATA + i, columnaCronograma).setValue(1);
+      }
+
+    }
+  }
+}
+
+
+
+// Función auxiliar para obtener el número de semana
+function getWeekNumber(date) {
+  var onejan = new Date(date.getFullYear(), 0, 1);
+  return Math.ceil((((date - onejan) / 86400000) + onejan.getDay()  
+ + 1) / 7);
+}
+
+
+
+
+function Update_EstatCentresMan(){
+ // var sheetdades = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOM_SHEET_DADES);
+  //if(sheetdades.getRange(DADES_CEL_ID).getValue()!=""){ //si està en blanc posa l'ID
+ //   sheetdades.getRange(DADES_CEL_ID).setValue(SpreadsheetApp.getActiveSpreadsheet().getId());
+//  } //No té cap sentit, perquè per saber l'ID he de obrir el document primer per tant estic amb les mateixes
+  Update_EstatCentres(1);
+}
+
+// Helper: troba l'última columna de visites mirant la capçalera (fila 2)
+function getLastVisitColumn_(sheetEstat){
+  var lastCol = sheetEstat.getLastColumn();
+  for (var c = lastCol; c >= COLUMN_VISITES; c--){
+    var v = String(sheetEstat.getRange(ROW_NUMVISITA, c).getDisplayValue() || '').trim();
+    if (v !== '') return c;
+  }
+  return COLUMN_VISITES;
+}
+
+function Update_EstatCentres(manual){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(NOM_SHEET_ESTAT);
+
+  var countUpdate = [0,0]; // [vermells/incompletes, verds/finalitzades]
+  var error = 0;
+
+  // Today a mitjanit
+  var today0 = new Date();
+  today0.setHours(0,0,0,0);
+
+  // Files amb centres (des de ROW_CENTRES fins la primera buida)
+  var NumCenters = ROW_CENTRES;
+  while (!sheet.getRange(NumCenters, COLUMN_CENTRE).isBlank()) {
+    NumCenters++;
+  }
+
+  // Columna final de visites (dinàmica per capçalera, fila 2)
+  var LAST_VISIT_COL = getLastVisitColumn_(sheet);
+
+  for (var row = ROW_CENTRES; row < NumCenters; row++){
+    for (var col = COLUMN_VISITES; col <= LAST_VISIT_COL; col++){
+
+      // --- SUBSTITUCIÓ DIRECTA DEL TEU if (...) { ... } else { ... } ---
+
+      var cell = sheet.getRange(row, col);
+
+      // Llegeix la data encara que la cel·la tingui HYPERLINK("url";"dd/mm/aaaa")
+
+      var d = cell.getValue();
+      if (!(d instanceof Date)) {
+        var s = String(cell.getDisplayValue() || '').trim();
+        var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+        if (m) {
+          var yy = +m[3]; if (yy < 100) yy += 2000;
+          d = new Date(yy, +m[2]-1, +m[1]);
+        }
+      }
+
+      // Si no hi ha data, salta aquesta cel·la
+      if (!(d instanceof Date)) {
+        continue;
+      }
+
+      // Normalitza hora a 00:00
+      d.setHours(0,0,0,0);
+
+      // FUTURA → no pintis i surt del bucle d’aquesta fila
+      if (d >= today0) {
+        break;
+      }
+
+      // Si ja és verd final, no cal repintar
+      if (cell.getBackground() == Get_Dataconfing(COLOR_VFINI)) {
+        continue;
+      }
+
+      // Obre l’acta del centre
+      var rich = sheet.getRange(row, COLUMN_CENTRE).getRichTextValue();
+      var url = rich ? rich.getLinkUrl() : null;
+      if (!url) {
+        if (manual == 1) {
+          SpreadsheetApp.getUi().alert(
+            'ATENCIÓ',
+            'El centre "' + sheet.getRange(row, COLUMN_CENTRE).getDisplayValue() +
+            '" no té enllaç a l\'acta.',
+            SpreadsheetApp.getUi().ButtonSet.OK
+          );
+        }
+        continue;
+      }
+
+      var ssActa = SpreadsheetApp.openByUrl(url);
+      var numvisita = String(parseInt(sheet.getRange(ROW_NUMVISITA, col).getValue(), 10));
+      var sheetActa = ssActa.getSheetByName('A' + numvisita) || ssActa.getSheetByName('Visita ' + numvisita);
+
+      // 0 = completa → verd; 'error' = falta data/hora/tipus → vermell
+      var estat_Acta = Check_actaMentoria(sheetActa);
+
+      if (estat_Acta === 0) {
+        cell.setBackground(Get_Dataconfing(COLOR_VFINI)); // verd final
+        countUpdate[1]++;
+      } else {
+        cell.setBackground('#FF0000'); // vermell
+        error++;
+        countUpdate[0]++;
+      }
+    }
+  }
+
+  if (manual == 1){
+    if (countUpdate[0] + countUpdate[1] > 0){
+      SpreadsheetApp.getUi().alert(
+        'ESTAT ACTUALITZAT',
+        'Incompletes (vermell): ' + countUpdate[0] + '\nFinalitzades (verd): ' + countUpdate[1],
+        SpreadsheetApp.getUi().ButtonSet.OK
+      );
+    } else {
+      SpreadsheetApp.getUi().alert('ESTAT ACTUALITZAT', 'No s\'ha trobat cap canvi', SpreadsheetApp.getUi().ButtonSet.OK);
+    }
+  }
+
+  // Recalcula cronograma (marca setmanes per totes les dates)
+  Update_Cronograma();
+}
+
+
+
+
+
+function Check_actaMentoria(sheetActa) {
+  // Si no existeix la pestanya → error real
+  if (!sheetActa) return 'error';
+
+  // Camps mínims obligatoris
+  var data  = sheetActa.getRange('E3').getValue(); // Data
+  var hin   = sheetActa.getRange('E4').getValue(); // Hora inici
+  var hfin  = sheetActa.getRange('E5').getValue(); // Hora final
+  var tipus = String(sheetActa.getRange('J4').getDisplayValue() || '').trim(); // Tipus
+
+  var completa =
+      (data instanceof Date) &&
+      !!hin &&
+      !!hfin &&
+      tipus !== '';
+
+  // Tot ok → 0 (finalitzada). Si falta qualsevol camp → 'error' (vermell)
+  return completa ? 0 : 'error';
+}
+
+
+
+function Get_RangeActa(sheetActa){
+  var data;
+
+
+  var tipus = Check_tipus_acta(sheetActa); //0 acta curta, 1 acta llarga
+  var offset = 0;
+  switch(tipus){
+    case TIPUS_ACTA_REUNIO:
+      offset = 7;
+    break;
+    case TIPUS_ACTA_ADOC:
+      offset = 28;
+    break;
+    case TIPUS_ACTA_AIND:
+      offset = 37;
+    break;
+    case TIPUS_ACTA_CODOC:
+      offset = 47;
+    break;
+    case TIPUS_ACTA_FORM:
+      offset = 58;
+    break;
+    default:
+      var index = [0,0];
+    return index;
+    //TODO!! falta contemplar si no s'ha marcat cap opció
+  }
+ 
+  if(tipus == TIPUS_ACTA_FORM){//acta curta
+    var index = [0,0,0,0,0,0]; //init to 0 to detect error
+  }else{ //ata llarga
+    var index = [0,0,0,0,0,0,0]; //init to 0 to detect error
+  }
+ 
+//mira que estigui la data
+    var i = 3;
+    index[A_DATA]     = 'E'+i;
+    index[A_HORAIN]   = 'E'+(i+1);
+    index[A_HORAFIN]  = 'E'+(i+2);
+  //Busca per totes les files els camps on hi s'ha d'emplenar l'acta
+  for(var i=offset;i<sheetActa.getLastRow();i++){
+    if(!sheetActa.isRowHiddenByUser(i)){ // si està oculta la cel·la no miris el seu contingut
+      data = sheetActa.getRange(i,3).getValue();
+     
+      if( (data.includes('ASSISTENTS')) ||
+                 (data.includes('DOCENTS DE LA CODOCÈNCIA'))){
+        if(tipus == TIPUS_ACTA_REUNIO){ //aquesta va diferent a la resta.
+          index[ASSISTENTS] = 'C'+(i+2);
+          index[ASSISTENTS2] = 'C'+(i+3);
+          i=i+3;
+        }else{
+          index[ASSISTENTS] = 'F'+(i+1);
+          index[ASSISTENTS2] = 'F'+(i+2);
+          i=i+2;
+        }
+      }else if ((data.includes('TEMES PREVISTOS A TRACTAR (ordre del dia)')) ||
+                (data.includes('TEMÀTICA TRACTADA')) ||
+                (data.includes('ACTIVITAT DUTA A TERME')) ){
+     //   if((tipus == TIPUS_ACTA_REUNIO) || (tipus == TIPUS_ACTA_ADOC)){
+          index[TEMES] = 'C'+(i+1);
+      //  }else{
+      //    index[TEMES] = 'F'+(i+1);
+      //  }
+        i++;
+      }else if( (data.includes('ACORDS')) ||
+                (data.includes('DESENVOLUPAMENT DE LA SESSIÓ')) ||
+                (data.includes('TEMES PENDENTS PER LA SEGÜENT TROBADA')) ||
+                (data.includes('ROL DEL/DE LA MENTOR/A I DELS DOCENTS'))   ){ //Acords
+      //  if( (sheetActa.getRange(i+1,2).getValue() == 'TRUE') ||
+       //     (tipus !=  TIPUS_ACTA_REUNIO) ){
+          index[ACORDS] = 'C'+(i+1);
+       // }else{
+    //      index[ACORDS] = 'C'+(i+2);
+     //   }
+        i=sheetActa.getLastRow(); //end bucle
+      }
+    }
+  }
+  //Update_Cronograma();//actualitza el cronograma amb les dates que correspongui
+  return index;
+}
+
+
+
+
+function Check_tipus_acta(sheet){
+  var ret = 0;
+ 
+  if(sheet.getRange(ACTA_CELL_REUNIO).getValue()){
+    ret = TIPUS_ACTA_REUNIO;
+  }else if(sheet.getRange(ACTA_CELL_ADOC).getValue()){
+    ret = TIPUS_ACTA_ADOC;
+  }else if(sheet.getRange(ACTA_CELL_AIND).getValue()){
+    ret = TIPUS_ACTA_AIND;
+  }else if(sheet.getRange(ACTA_CELL_CODOC).getValue()){
+    ret = TIPUS_ACTA_CODOC;
+  }else if(sheet.getRange(ACTA_CELL_FORM).getValue()){
+    ret = TIPUS_ACTA_FORM;
+  }
+
+
+  return ret;
+}
+
+
+/******************************************************
+ *
+ *  Eines
+ *
+ *
+ *****************************************************/
+
+
+
+
+function Get_Dataconfing(tipus){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var DadesSheet = ss.getSheetByName('Dades');
+  //Busca el calendari a la fulla Dades
+  return(DadesSheet.getRange(tipus).getValue());OPENACTA}
+
+
+function Get_Datacentre(tipus){
+  //Busca l'Ofsset del centre
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('Dades');
+  var currentCell = SpreadsheetApp.getCurrentCell();
+  var row = currentCell.getRow() - ROW_CENTRES + Get_Dataconfing(OFFSET);
+ 
+  return sheet.getRange(row, tipus).getValue();
+}
+function OpenActaFromSelectedCell() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var cell = SpreadsheetApp.getCurrentCell();
+  var row = cell.getRow();
+  var col = cell.getColumn();
+
+  // 1. Llegeix la data amb la funció optimitzada
+  var fecha = parseCellDate_(cell);
+  if (!fecha) return;
+
+  // 2. Extreu número de visita (fila 2)
+  var numVisita = extractNumFromHeader_(sheetEstat, col);
+  if (!numVisita) return;
+
+  // 3. Calcula inici/fi reutilitzant el teu codi existent
+  var times = computeStartEndForRow_(sheetEstat, row, +fecha);
+  var start = times[0];
+  var end   = times[1];
+
+  // 4. Omple capçalera amb el teu mètode actual
+  FillActaHeader_(numVisita, start, end);
+
+  // 5. Obté URL de la pestanya A<num> amb la teva funció
+  var url = LinkActaVisitUrl(numVisita);
+  if (!url) return; 
+  Logger.log("DEBUG URL generat per OpenActa: " + url);
+
+  // 6. Obrir en nova pestanya silenciosament
+// 6. Obrir en nova pestanya via sidebar fantasma (HTML external)
+var t = HtmlService.createTemplateFromFile("autoOpenActa");
+t.actaUrl = url;
+
+SpreadsheetApp.getUi()
+  .showSidebar(
+    t.evaluate()
+     .setTitle("Obrint acta…")
+     .setWidth(10)
+  );
+}
+
+
+
+
+/************ Esborrat per títol (i prefix pel principal) ************/
+function deleteVisitEventsByExactTitles_(dateObj, ctx, cardname) {
+    // 🔧 NORMALITZA MOTIU: si ve de la nota pot portar "\n@TIME ..."
+  var motiuNet = String(ctx.motiu || '').trim();
+  if (motiuNet) {
+    // talla abans de @TIME si hi és
+    var k = motiuNet.indexOf('@TIME');
+    if (k !== -1) motiuNet = motiuNet.substring(0, k);
+    // i queda’t només amb la 1a línia
+    motiuNet = motiuNet.split('\n')[0].trim();
+  }
+  var calId = Get_Dataconfing(cardname);
+  if (!calId) { SpreadsheetApp.getActive().toast('Dades!B3 buit', 'Calendari', 5); return; }
+  var cal = CalendarApp.getCalendarById(calId);
+  if (!cal)   { SpreadsheetApp.getActive().toast('No puc obrir el calendari', 'Calendari', 5); return; }
+
+  // Títols exactes
+  var exacts = [
+    'Actuació Mentor digital - '  + ctx.centre + ' - '+ motiuNet ,  // personal (1 espai)
+    'Actuació Mentor digital  - ' + ctx.centre + ' - ' + motiuNet,  // personal antic (2 espais)
+    'T: Preparació actuació ' + ctx.num + ' amb el centre ' + ctx.centre,
+    'T: Redactar acta actuació ' + ctx.num + ' amb el centre ' + ctx.centre,
+    'Desplaçament ' + ctx.origen + ' - ' + ctx.desti,
+    'Desplaçament ' + ctx.desti + ' - ' + ctx.origen
+  ];
+
+  // Prefix del títol principal del Pla (motiu desconegut → fem beginsWith)
+  // Exemple: "<codi>.A<num> <centre> - <motiu>"
+  var mainPrefix = (ctx.codi ? (ctx.codi + '.') : '') + 'A' + ctx.num + ' ' + ctx.centre;
+
+  var events = cal.getEventsForDay(dateObj);
+  var deleted = 0;
+
+  for (var i = 0; i < events.length; i++) {
+    var title = String(events[i].getTitle() || '');
+
+    var isExact = exacts.indexOf(title) !== -1;
+    var isMain  = title.indexOf(mainPrefix) === 0; // comença pel prefix
+
+    if (isExact || isMain) {
+      try { events[i].deleteEvent(); deleted++; } catch(e) {}
+    }
+  }
+
+  SpreadsheetApp.getActive().toast('Esborrats: ' + deleted + ' (per títol)', 'Calendari', 5);
+}
+
+
+
+// function deleteEventFromCalendar(deletedDate) {
+//   var calId = Get_Dataconfing(CALENDAR_PLA_ID); 
+//   if (!calId) {
+//     SpreadsheetApp.getUi().alert("⚠️ No s’ha trobat cap CALENDAR_PLA_ID");
+//     return;
+//   }
+
+//   var calendar = CalendarApp.getCalendarById(calId);
+//   var events = calendar.getEventsForDay(new Date(deletedDate));
+
+//   SpreadsheetApp.getUi().alert(
+//     "Data esborrada: " + deletedDate +
+//     "\nEvents trobats: " + events.length
+//   );
+
+//   for (var i = 0; i < events.length; i++) {
+//     events[i].deleteEvent();
+//   }
+// }
+
+
+
+function updateTotalVisits(value) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var totalCell = sheet.getRange(D_NUMVISITA); // Define la celda donde se guarda el total de visitas
+  var currentTotal = Number(totalCell.getDisplayValue());
+  
+  if (!isNaN(currentTotal)) {
+    totalCell.setValue(currentTotal + value);
+  }
+}
+
+function LinkActaVisitUrl(numVisita){
+  Logger.log("LinkActaVisitUrl rep: " + JSON.stringify(numVisita));
+  // --- 0) Normalitza el número de visita (treu lletres i zeros a l'esquerra)
+  // Accepta valors com "1", "V1", ".A1", " 01 "…
+ var m = String(numVisita).match(/(\d+)/);
+ var num = m ? String(parseInt(m[1], 10)) : String(numVisita).trim(); // "01" -> "1"
+  // --- 0) Obté sempre el número real de visita des de la fila 2
+//var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOM_SHEET_ESTAT);
+//var col = SpreadsheetApp.getCurrentCell().getColumn();
+//var num = sheet.getRange(ROW_NUMVISITA, col).getValue();
+Logger.log("LinkActaVisitUrl NUM REAL = " + num);
+
+Logger.log("NUM REAL = " + num);
+Logger.log("Target sheet name = A" + num);
+
+  // --- 1) D'on traiem el fitxer d'actes: link del nom del centre a "Estat centres"
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var row = SpreadsheetApp.getCurrentCell().getRow();
+
+  var linkActes = null;
+  try {
+    var rich = sheetEstat.getRange(row, COLUMN_CENTRE).getRichTextValue();
+    if (rich) linkActes = rich.getLinkUrl();
+  } catch(e){}
+
+  if (!linkActes) {
+    SpreadsheetApp.getUi().alert("No s'ha trobat l'enllaç d'Actes al nom del centre.");
+    return null;
+  }
+
+  // --- 2) Obre el document d'actes
+  var ssActa = SpreadsheetApp.openByUrl(linkActes);
+
+  // --- 3) Cerca la pestanya. Ordre d'intents:
+  // (a) Exacte "A<num>"
+  // (b) Regex tolerant: "A" + (no dígit opcional) + zeros opcionals + num  (AS3, A-003, A 3…)
+  var targetSheet = ssActa.getSheetByName('A' + num);
+
+  if (!targetSheet) {
+    var sheets = ssActa.getSheets();
+    var re = new RegExp('^\\s*A\\D*0*' + num + '\\s*$', 'i');
+    for (var i = 0; i < sheets.length; i++) {
+      if (re.test(sheets[i].getName())) {
+        targetSheet = sheets[i];
+        break;
+      }
+    }
+  }
+
+  var baseUrl = ssActa.getUrl().split('#')[0];
+
+  // --- 4) Si trobem la pestanya, construïm l’URL directe a A6
+  if (targetSheet) {
+    var url = baseUrl + '#gid=' + targetSheet.getSheetId() + '&range=' + encodeURIComponent(ACTA_CELL_REUNIO); // 'A6'
+    return url;
+  }
+
+  // --- 5) Fallback: ves a la pestanya "Actuacions" i destaca la fila d'A<num>, si existeix
+  var actuacions = ssActa.getSheetByName('Actuacions');
+  if (actuacions) {
+    var last = actuacions.getLastRow();
+    var vals = actuacions.getRange(1,1,last, actuacions.getLastColumn()).getDisplayValues();
+    var rowFound = 0;
+    var label = 'A' + num;
+
+    for (var r = 0; r < vals.length; r++) {
+      // mira a la primera columna si hi ha "A<num>"
+      if (String(vals[r][0]).replace(/\s+/g,'').toUpperCase() === label.toUpperCase()) {
+        rowFound = r + 1;
+        break;
+      }
+    }
+    if (rowFound) {
+      var url2 = baseUrl + '#gid=' + actuacions.getSheetId() + '&range=' + encodeURIComponent('A' + rowFound);
+      try { SpreadsheetApp.getUi().alert("No s'ha trobat la pestanya 'A" + num + "'. Anirà a Actuacions: " + url2); } catch(e){}
+      return url2;
+    }
+  }
+
+  // --- 6) Últim recurs: obre el document sense canvi de pestanya
+  var url3 = baseUrl;
+  try { SpreadsheetApp.getUi().alert("No s'ha trobat 'A" + num + "'. Obrirà el document: " + url3); } catch(e){}
+  return url3;
+}
+// ==============================
+// HELPER: Omplir capçalera de l'acta (pestanya A<n>)
+// ==============================
+function FillActaHeader_(numVisita, startDate, endDate) {
+  // Obre el fitxer d’actes del centre actual
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+  var row = SpreadsheetApp.getCurrentCell().getRow();
+
+  var rich = sheetEstat.getRange(row, COLUMN_CENTRE).getRichTextValue();
+  var linkActes = rich ? rich.getLinkUrl() : null;
+  if (!linkActes) return; // si no hi ha enllaç al doc d'actes, sortir
+
+  var ssActa = SpreadsheetApp.openByUrl(linkActes);
+
+  // Pestanya d'aquesta actuació: "A" + número de visita (A1, A2, ...)
+  var sh = ssActa.getSheetByName('A' + String(parseInt(numVisita, 10)));
+  if (!sh) return; // si no existeix la pestanya, no fem res
+
+  // Escriu data i hores (formatades)
+  sh.getRange('E3').setValue(new Date(startDate)).setNumberFormat('dd/MM/yyyy'); // Data
+  sh.getRange('E4').setValue(new Date(startDate)).setNumberFormat('HH:mm');      // Hora inici
+  sh.getRange('E5').setValue(new Date(endDate)).setNumberFormat('HH:mm');        // Hora final
+
+  // Escriu el correu (a la cel·la J4 segons el model)
+  sh.getRange('J3').setValue('isanch45@xtec.cat');
+  
+  function isEmpty_(v){ return v === undefined || v === null || v === ''; }
+
+// Converteix oldValue en Date: admet Date, "dd/MM/yyyy" o HYPERLINK(...;"dd/MM/yyyy")
+function dateFromOldValue_(oldVal) {
+  if (oldVal instanceof Date) return oldVal;
+  if (typeof oldVal !== 'string') return null;
+
+  var m = oldVal.match(/HYPERLINK\([^;]+;\"(\d{1,2}\/\d{1,2}\/\d{2,4})\"\)/i);
+  var s = m ? m[1] : oldVal;
+
+  var m2 = String(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  return m2 ? new Date(Number(m2[3]), Number(m2[2])-1, Number(m2[1])) : null;
+}
+}
+
+function isEmpty_(v) {
+  return v === undefined || v === null || v === '';
+}
+
+// Converteix oldValue en un objecte Date
+// Pot ser:
+//   - Date natiu
+//   - text "dd/MM/yyyy"
+//   - fórmula HYPERLINK(...;"dd/MM/yyyy") → extreu el segon paràmetre (el visible)
+function dateFromOldValue_(oldVal) {
+  if (oldVal instanceof Date) return oldVal;
+  if (typeof oldVal !== 'string') return null;
+
+  // Si era una fórmula =HYPERLINK("url";"dd/MM/yyyy")
+  var m = oldVal.match(/HYPERLINK\([^;]+;\"(\d{1,2}\/\d{1,2}\/\d{2,4})\"\)/i);
+  var s = m ? m[1] : oldVal;
+
+  // Intenta parsejar "dd/MM/yyyy"
+  var m2 = String(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  return m2 ? new Date(Number(m2[3]), Number(m2[2]) - 1, Number(m2[1])) : null;
+}
+// Neteja les dades de data/hora a l'acta quan s'esborra l'event
+function clearActaTimes_(estatRow, numVisita) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetEstat = ss.getSheetByName(NOM_SHEET_ESTAT);
+
+  // Obté l’enllaç al document d’actes
+  var rich = sheetEstat.getRange(estatRow, COLUMN_CENTRE).getRichTextValue();
+  var linkActes = rich ? rich.getLinkUrl() : null;
+  if (!linkActes) return;
+
+  var ssActa = SpreadsheetApp.openByUrl(linkActes);
+  var sh = ssActa.getSheetByName('A' + String(parseInt(numVisita, 10)));
+  if (!sh) return;
+
+  // Buida E3 (data), E4 (hora inici) i E5 (hora final)
+  sh.getRange('E3').clearContent();
+  sh.getRange('E4').clearContent();
+  sh.getRange('E5').clearContent();
+}
+/***** ───────────── onEdittrigger + estat temporal + reconcile + rename ───────────── *****/
+
+/***** DEBUG onEdittrigger — amb LOG a fulla 'DBG' i patch DESTÍ/ORIGEN *****/
+function onEdittrigger(e){
+  // ---- fulla LOG ----
+  const ss = SpreadsheetApp.getActive();
+  const shLog = ss.getSheetByName('DBG') || ss.insertSheet('DBG');
+  //ensureCalendarOnBlanksRow_(sh, e.range.getRow());
+  //ensureCalendarOnBlanksGrid_()
+  function log(){ shLog.appendRow([new Date()].concat([].slice.call(arguments))); }
+
+  try{
+    if (!e || !e.range) { log('IGN','sense e/range'); return; }
+    const sh = e.range.getSheet();
+    log('RANGE', e.range.getA1Notation(), 'row', e.range.getRow(), 'col', e.range.getColumn(), 'nc', e.range.getNumColumns());
+    const lastVisitCol = Math.max(COLUMN_MAXVISITES, getLastVisitColumn_(sh));
+    const col = e.range.getColumn();
+    if (col < COLUMN_VISITES || col > lastVisitCol) { log('IGN','fora columnes', col); return; }
+
+    if (!sh || sh.getName() !== NOM_SHEET_ESTAT) { log('IGN','no Estat'); return; }
+    ensureCalendarOnBlanksRow_(sh, e.range.getRow());
+    if (e.range.getNumRows()!==1 || e.range.getNumColumns()!==1) {
+  handleMultiRangePaste_(e, log);
+  return;
+}
+    //const col = e.range.getColumn();
+    //if (col < COLUMN_VISITES || col > COLUMN_MAXVISITES) { log('IGN','fora columnes', col); return; }
+
+// ✅ Sempre que una cel·la de VISITES queda buida → torna a posar el calendari 
+
+    if (isEmpty_(e.value)) {
+    e.range.setDataValidation(
+    SpreadsheetApp.newDataValidation()
+      .requireDate()
+      .setAllowInvalid(true)
+      .build()
+  );
+e.range.setNumberFormat('dd/MM/yyyy'); // ✅ torna a permetre Date intern (si s’escriu una data)
+}
+
+     
+    // ignora la teva pròpia edició quan converteixes a HYPERLINK(...)
+    if (typeof e.value === 'string' && /^=HYPERLINK\(/i.test(e.value)) { log('IGN','HYPERLINK', e.range.getA1Notation()); return; }
+
+    const row = e.range.getRow();
+    const cell = e.range;
+    const centre = sh.getRange(row, COLUMN_CENTRE).getDisplayValue().trim();
+    const header = sh.getRange(ROW_NUMVISITA, col).getDisplayValue();
+    const calPlaId = Get_Dataconfing(CALENDAR_PLA_ID);
+    const calPla = calPlaId ? CalendarApp.getCalendarById(calPlaId) : null;
+
+    log('EDIT', e.range.getA1Notation(), 'val=', String(e.value||''), 'old=', String(e.oldValue||''), 'centre=', centre, 'hdr=', header);
+    if (!centre || !calPla) { log('IGN','centre/calPla buit'); return; }
+
+    // ── DESTÍ (arriba una DATA a la cel·la d'arribada)
+    const dayNow = parseCellDate_(e.range);
+    if (dayNow){
+      const newNum = extractNumFromHeader_(sh, col);
+    const pe0 = getPending_(sh, row);
+    if (isEmpty_(e.oldValue) && getPending_(sh, row)) {
+    log('CLEAR_STALE_PENDING','oldValue buit => creació; netejo pending');
+    clearPending_(sh, row);
+  }
+  log('PENDING_NOW', JSON.stringify(pe0));
+    if (getPending_(sh, row)) {
+    log('DESTI_MOVE', 'row', row, 'col', col, 'newNum', newNum);
+    setPasteAwaiting_(sh, row, {
+      day: +dayNow,
+      centre,
+      newNum,
+      ts: Date.now(),
+      note: (e.range.getNote() || '')
+    });
+    } else {
+    log('DESTI_NEW', 'row', row, 'col', col, 'newNum', newNum);
+    //clearPasteAwaiting_(sh, row);
+  }
+  //✅ DESTÍ: sempre guarda pa (així mai serà null al reconcile)
+//log('DESTI', 'row', row, 'col', col, 'newNum', newNum);
+
+// setPasteAwaiting_(sh, row, {
+//   day: +dayNow,
+//   centre,
+//   newNum,
+//   ts: Date.now(),
+//   note: (e.range.getNote() || '')
+// });
+
+
+      log('DESTI✔','day=', new Date(dayNow).toDateString(), 'newNum=', newNum);
+
+      // PATCH: si Google no envia l'ORIGEN (retalla), l'inferim del oldValue
+     if (!getPending_(sh,row)) {
+        const oldDayGuess = parseOldDate_(e.oldValue, e.range);
+        if (oldDayGuess) {
+          setPending_(sh, row, {
+            day:+oldDayGuess,
+            centre: centre,
+            num: extractNumFromHeader_(sh,col),
+            ts: Date.now()
+          });
+          log('PATCH_ORIGEN','oldDay=', new Date(oldDayGuess).toDateString());
+        }
+//       // 🆕 RECONSTRUEIX L’HIPERLINK NADIU (multi)
+//       const numVisita2 = extractNumFromHeader_(sh, col);
+//       if (numVisita2) {
+//       const url2 = LinkActaVisitUrl(numVisita2);
+//         if (url2) {
+//           cell.clearDataValidations(); // evita popup calendari al link
+//           cell.setRichTextValue(
+//           SpreadsheetApp.newRichTextValue()
+//             .setText(Utilities.formatDate(new Date(dayNow), Session.getScriptTimeZone(), "dd/MM/yyyy"))
+//             .setLinkUrl(url2)
+//             .build()
+//     );
+//   }
+// }
+  
+      }
+
+      //const changed = tryReconcileNow_(sh, row, calPla);
+      //log('TRY_RECON','changed=', changed);
+// 🟢 SOLUCIÓ: Separem Creació vs Modificació per protegir l'A1
+      let changed = false;
+      
+      // Només intentem 'arreglar' (reconciliar) si tenim dades pendents (és a dir, si venim d'un canvi o moviment)
+      if (getPending_(sh, row)) {
+          changed = tryReconcileNow_(sh, row, calPla);
+          // Si tens calendari personal, també el reconciliem
+          if (String(Get_Dataconfing(CALENDAR_ID) || '').trim()) {
+              tryReconcileNow_(sh, row, CalendarApp.getCalendarById(Get_Dataconfing(CALENDAR_ID)));
+          }
+      } 
+      // Si NO hi ha res pendent, és una CREACIÓ NOVA (cel·la buida) -> Creem directament
+      else {
+          Crea_event_calendari(sh, row, CALENDAR_PLA_ID);
+          // Si tens calendari personal, també el creem
+          if (String(Get_Dataconfing(CALENDAR_ID) || '').trim()) {
+              Crea_event_calendari(sh, row, CALENDAR_ID);
+          }
+          changed = true;
+      }
+      log('TRY_RECON_MOD','changed=', changed);
+// ✅ Només reconstrueix si la cel·la JA té un enllaç nadiu (event creat)
+      //const rt0 = e.range.getRichTextValue();
+      //const hasLink0 = rt0 && rt0.getLinkUrl && rt0.getLinkUrl();
+        //if (!hasLink0) {
+        //log('SKIP_LINK','no era event (sense link) -> mantinc Date');
+  //return;
+//}
+const rt0 = e.range.getRichTextValue();
+const hasLink0 = rt0 && rt0.getLinkUrl && rt0.getLinkUrl();
+
+// ✅ Senyal d'“event ja creat”: nota amb @TIME
+const note0 = String(e.range.getNote ? e.range.getNote() : '').trim();
+const isEventCell = hasLink0 || (note0.indexOf('@TIME') !== -1);
+
+if (!isEventCell) {
+  log('SKIP_LINK','data nova (sense @TIME i sense link) -> NO converteixo a text');
+  return;
+}
+
+log('LINK_OK','event detectat (hasLink0=', !!hasLink0, ', has@TIME=', note0.indexOf('@TIME') !== -1, ')');
+
+
+    // 🔧 RECONSTRUEIX L’HIPERLINK NADIU AMB EL gid CORRECTE
+    const col2 = e.range.getColumn();
+    const numVisita2 = extractNumFromHeader_(sh, col2);
+    if (numVisita2) {
+    // 🔑 FIX CRÍTIC: força la cel·la activa al DESTÍ real
+    //SpreadsheetApp.getActiveSpreadsheet().setActiveRange(e.range);  
+    const url2 = LinkActaVisitUrl(numVisita2);
+      if (url2) {
+    e.range.clearDataValidations(); // evita el popup de calendari
+    e.range.setRichTextValue(
+      SpreadsheetApp.newRichTextValue()
+        .setText(e.range.getDisplayValue())
+        .setLinkUrl(url2)
+        .build()
+    );
+    // ✅ Anti-calendari a cel·les d'event (evita date picker)
+e.range.setDataValidation(
+  SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied('=TRUE')
+    .setAllowInvalid(true)
+    .build()
+);
+
+// 🔒 Opcional però recomanat: força text
+//e.range.setNumberFormat('@');
+
+  }
+}  
+      return;
+    }
+
+   // ── ORIGEN (la cel·la queda buida i abans hi havia una data)
+const oldDay = parseOldDate_(e.oldValue, e.range);
+if (!isEmpty_(e.oldValue) && isEmpty_(e.value) && oldDay){
+    // ✅ Sempre que una cel·la ORIGEN queda buida (retallar/enganxar o esborrat),
+  // torna a posar el calendari (validació de data)
+  e.range.setDataValidation(
+    SpreadsheetApp.newDataValidation()
+      .requireDate()
+      .setAllowInvalid(true)
+      .build()
+  );
+e.range.setNumberFormat('dd/MM/yyyy');
+  const oldNum = extractNumFromHeader_(sh, col);
+  log('ORIGEN_DEBUG',
+  'oldValue=', String(e.oldValue||''),
+  'oldDay=', oldDay ? new Date(oldDay).toISOString() : 'null',
+  'oldNum=', oldNum,
+  'col=', col,
+  'hdr=', sh.getRange(ROW_NUMVISITA, col).getDisplayValue()
+);
+
+  const centreName = centre;
+  const origen = String(Get_Dataconfing(ORIGEN) || '').trim();
+  const desti  = String(Get_Datacentre(C_DESTINACIO) || '').trim();
+  const codi   = String(Get_Datacentre(C_CODICENTRE) || '').trim();
+  const motiu  = String(e.range.getNote && e.range.getNote() || '').trim();
+
+  // Guarda pendent per si fos retalla→enganxa
+  setPending_(sh, row, { day:+oldDay, centre: centreName, num:String(oldNum), ts:Date.now() });
+  log('ORIGEN✔','day=', new Date(oldDay).toDateString(), 'oldNum=', oldNum);
+
+  // Si NO hi ha destí esperant → és un ESBORRAT: elimina el pack
+  if (!getPasteAwaiting_(sh, row)) {
+    // Esborra del PLA DE TREBALL
+    deleteVisitEventsByExactTitles_(new Date(oldDay), {
+      num:   String(oldNum),
+      centre: centreName,
+      origen: origen,
+      desti:  desti,
+      codi:   codi,
+      motiu:  motiu
+    }, CALENDAR_PLA_ID);
+
+    // Esborra també del PERSONAL (si està configurat)
+    if (String(Get_Dataconfing(CALENDAR_ID) || '').trim()) {
+      deleteVisitEventsByExactTitles_(new Date(oldDay), {
+        num:   String(oldNum),
+        centre: centreName,
+        origen: origen,
+        desti:  desti,
+        codi:   codi,
+        motiu:  motiu
+      }, CALENDAR_ID);
+    }
+
+    // Neteja la UI i l'acta
+    try { e.range.setBackground(null); } catch(_) {}
+    try { if (e.range.clearNote) e.range.clearNote(); } catch(_) {}
+    e.range.setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true).build());
+    try { if (typeof clearActaTimes_ === 'function') clearActaTimes_(row, oldNum); } catch(_) {}
+    // 🆕 Omple el buit amb les dues tasques de 1,5 h al Pla de treball
+    try {
+    createBackfillTasksForDeletion_(sh, row, +oldDay);
+    } catch(_) {}
+
+    log('DELETE_PACK_ANTIC','done');
+    return;
+  }
+
+  // Si SÍ que hi ha destí (retalla→enganxa), delega al reconcile
+  const changed = tryReconcileNow_(sh, row, calPla);
+  log('TRY_RECON','changed=', changed);
+  return;
+}
+
+
+    log('IGN','cap cas DESTI/ORIGEN');
+
+  }catch(err){
+    shLog.appendRow([new Date(),'ERROR', String(err && err.stack ? err.stack : err)]);
+    throw err;
+  }
+
+}  // <-- FI onEdittrigger(e)
+// Crea dues tasques de 1 h al calendari del Pla de treball, en el buit de la visita esborrada
+function createBackfillTasksForDeletion_(sheet, row, dayMs) {
+  var calId = Get_Dataconfing(CALENDAR_PLA_ID);
+  if (!calId) return 0;
+  var cal = CalendarApp.getCalendarById(calId);
+  if (!cal) return 0;
+
+  // Hora de la fila (COLUMN_HORA), admet "HH:MM", "HH.MM", "HH,MM"
+  var horaText = String(
+    sheet.getRange(row, COLUMN_HORA).getDisplayValue() ||
+    sheet.getRange(row, COLUMN_HORA).getValue() || ''
+  ).trim().replace('.',':').replace(',',':');
+
+  var m = horaText.match(/^(\d{1,2}):(\d{1,2})$/);
+  var h = m ? Number(m[1]) : 9;
+  var min = m ? Number(m[2]) : 0;
+
+  // Construcció d’hores
+  var start1 = new Date(dayMs); start1.setHours(h, min, 0, 0);
+  var end1   = new Date(start1.getTime() + 60 * 60000);  // 1 h
+  var start2 = new Date(end1.getTime());
+  var end2   = new Date(start2.getTime() + 60 * 60000);  // 1h
+
+  var created = 0;
+  try { cal.createEvent('T: Gestió documentació', start1, end1); created++; } catch(_) {}
+  try { cal.createEvent('T: Preparar material per estació metodològica', start2, end2); created++; } catch(_) {}
+
+  return created;
+}
+
+// Calcula inici/fi per a la fila 'row' i el dia 'dayMs' (en mil·lisegons)
+function computeStartEndForRow_(sheet, row, dayMs){
+  // 1) Hora de la columna d’horari
+  var horaText = String(
+    sheet.getRange(row, COLUMN_HORA).getDisplayValue() ||
+    sheet.getRange(row, COLUMN_HORA).getValue() ||
+    ''
+  ).trim();
+
+  // Admet "HH:MM", "HH.MM" o "HH,MM"
+  horaText = horaText.replace('.', ':').replace(',', ':');
+  var m = horaText.match(/^(\d{1,2}):(\d{1,2})$/);
+  var h = m ? Number(m[1]) : 9;
+  var min = m ? Number(m[2]) : 0;
+
+  // 2) Nova data d’inici amb l’hora de la fila
+  var start = new Date(dayMs);
+  start.setHours(h, min, 0, 0);
+
+  // 3) Durada en hores des de Dades!B4 (DURADA_REUNIO), accepta "1,5"
+  var durHores = parseFloat(String(Get_Dataconfing(DURADA_REUNIO)).replace(',', '.')) || 1;
+  var end = new Date(start.getTime() + Math.round(durHores * 60) * 60000);
+
+  return [start, end];
+}
+
+
+// ✅ AQUI ENGANXES LA FUNCIÓ handleMultiRangePaste_
+function handleMultiRangePaste_(e, log){
+  const sh = e.range.getSheet();
+  const calPlaId = Get_Dataconfing(CALENDAR_PLA_ID);
+  const calPla = calPlaId ? CalendarApp.getCalendarById(calPlaId) : null;
+  if (!calPla) { log('IGN','multi: sense calPla'); return; }
+
+  const r0 = e.range.getRow();
+  const c0 = e.range.getColumn();
+  const nr = e.range.getNumRows();
+  const nc = e.range.getNumColumns();
+  const vals = e.range.getValues();
+
+  for (let i=0;i<nr;i++){
+    const row = r0 + i;
+    const centre = sh.getRange(row, COLUMN_CENTRE).getDisplayValue().trim();
+    if (!centre) continue;
+
+    for (let j=0;j<nc;j++){
+      const col = c0 + j;
+      if (col < COLUMN_VISITES || col > COLUMN_MAXVISITES) continue;
+
+      const cell = sh.getRange(row, col);
+      if (cell.isBlank()) cell.setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true).build());
+
+      const dayNow = parseCellDate_(cell);
+      if (dayNow){
+        const newNum = extractNumFromHeader_(sh, col);
+        setPasteAwaiting_(sh, row, { day:+dayNow, centre, newNum, ts:Date.now() });
+        log('DESTI✔(multi)', cell.getA1Notation(), 'day=', new Date(dayNow).toDateString(), 'newNum=', newNum);
+
+        const changed = tryReconcileNow_(sh, row, calPla);
+        log('TRY_RECON(multi)', cell.getA1Notation(), 'changed=', changed);
+      // 🆕 Reconstrueix l’enllaç nadiu a l’acta (multi)
+      SpreadsheetApp.getActiveSpreadsheet().setActiveRange(cell); // força currentCell correcte
+      const url2 = LinkActaVisitUrl(newNum); // newNum ja és el num de la columna
+      if (url2) {
+        cell.clearDataValidations(); // evita popup de calendari sobre un link
+        cell.setRichTextValue(
+          SpreadsheetApp.newRichTextValue()
+          .setText(Utilities.formatDate(new Date(dayNow), Session.getScriptTimeZone(), "dd/MM/yyyy"))
+          .setLinkUrl(url2)
+          .build()
+  );
+}
+  
+      }
+    }
+  }
+}
+
+
+/* ───── Estat temporal per a retalla+enganxa (destí↔origen) ───── */
+const THRESH_MS = 60000; // finestra 60s
+
+function pendKey_(sheet,row){ return 'pend:'+sheet.getSheetId()+':'+row; }  // origen buidat
+function paKey_(sheet,row){   return 'pa:'+sheet.getSheetId()+':'+row; }    // destí amb data
+
+function setPending_(sheet,row,obj){ PropertiesService.getDocumentProperties().setProperty(pendKey_(sheet,row), JSON.stringify(obj)); }
+function getPending_(sheet,row){ const s=PropertiesService.getDocumentProperties().getProperty(pendKey_(sheet,row)); try{return s?JSON.parse(s):null;}catch(_){return null;} }
+function clearPending_(sheet,row){ PropertiesService.getDocumentProperties().deleteProperty(pendKey_(sheet,row)); }
+
+function setPasteAwaiting_(sheet,row,obj){ PropertiesService.getDocumentProperties().setProperty(paKey_(sheet,row), JSON.stringify(obj)); }
+function getPasteAwaiting_(sheet,row){ const s=PropertiesService.getDocumentProperties().getProperty(paKey_(sheet,row)); try{return s?JSON.parse(s):null;}catch(_){return null;} }
+function clearPasteAwaiting_(sheet,row){ PropertiesService.getDocumentProperties().deleteProperty(paKey_(sheet,row)); }
+
+/* ───── Quan tenim destí i/o origen → fem RENAME (amb fallback) ───── */
+// ───── Quan tenim destí i/o origen → fem RENAME i actualitzem ACTA ─────
+function tryReconcileNow_(sh, row, calPla){
+  const pa = getPasteAwaiting_(sh, row); // { day, centre, newNum, ts }
+  const pe = getPending_(sh, row);       // { day, centre, num,     ts }
+  const now = Date.now();
+  const expired = (o) => !o || (now - o.ts > THRESH_MS);
+ Logger.log('RECON_KEYS pa=%s pe=%s', JSON.stringify(pa), JSON.stringify(pe));
+
+  if (!pa && !pe) return 0;
+
+  // Purga caducats
+  if (expired(pa)) clearPasteAwaiting_(sh, row);
+  if (expired(pe)) clearPending_(sh, row);
+
+  // ── CAS 1: DESTÍ + ORIGEN (retalla→enganxa dins finestra)
+  if (pa && pe && !expired(pa) && !expired(pe)) {
+    //const changed = renamePackTitles_(calPla,
+      //new Date(pa.day || pe.day),
+      //pa.centre || pe.centre,
+      //String(pa.newNum),startMs
+    //);
+
+    // 🔁 ACTA: buida l’antiga A<oldNum> i omple la nova A<newNum> amb la nova data/hora
+    //try {
+      //if (typeof clearActaTimes_ === 'function' && pe.num) {
+        clearActaTimes_(row, pe.num);
+      //}
+      //if (typeof computeStartEndForRow_ === 'function' && typeof FillActaHeader_ === 'function') {
+        //const [start, end] = computeStartEndForRow_(sh, row, pa.day || pe.day);
+        //FillActaHeader_(pa.newNum, start, end);
+
+      //}
+    //} catch(_) {}
+  // 1) Omple l'acta nova amb el MATEIX dia (cel·la destí)
+//    i la MATEIXA hora original (nota @TIME)
+var t = String(pa.note || '').split('@TIME ')[1]; // ex: "15:00-16:30"
+var startMs = null;
+if (t) {
+  var day = new Date(pa.day);
+
+  var start = new Date(day);
+  start.setHours(
+    t.substr(0, 2),  // HH inici
+    t.substr(3, 2),  // MM inici
+    0,
+    0
+  );
+  startMs = +start;
+  Logger.log(
+  'START_CHECK_CASE1 | t="%s" | startMs=%s | isNull=%s',
+  t,
+  startMs,
+  startMs === null
+);
+  var end = new Date(day);
+  end.setHours(
+    t.substr(6, 2),  // HH final
+    t.substr(9, 2),  // MM final
+    0,
+    0
+  );
+
+  FillActaHeader_(pa.newNum, start, end);
+}
+const changed = renamePackTitles_(
+      calPla,
+      new Date(pa.day || pe.day),
+      pa.centre || pe.centre,
+      String(pa.newNum),   // new visit number
+      startMs              // filtra per la mateixa hora d'inici (obligatori)
+    );
+// 2) Buida l'acta antiga (A<oldNum>) un cop la nova ja està omplerta
+if (typeof clearActaTimes_ === 'function' && pe.num) {
+  clearActaTimes_(row, pe.num);
+}
+
+    clearPasteAwaiting_(sh, row);
+    clearPending_(sh, row);
+    return changed;
+  }
+
+  // ── CAS 2: només DESTÍ (enganxat sense origen o enganxat de rang)
+  if (pa && !expired(pa)) {
+    // const changed = renamePackTitles_(calPla,
+    //   new Date(pa.day),
+    //   pa.centre,
+    //   String(pa.newNum), startMs
+    // );
+    var startMs2 = null;
+    var t2 = String(pa.note || '').split('@TIME ')[1];
+    if (t2) {
+      var day2 = new Date(pa.day);
+      var start2 = new Date(day2);
+      start2.setHours(t2.substr(0, 2), t2.substr(3, 2), 0, 0);
+      startMs2 = +start2;
+      var end2 = new Date(day2);
+      end2.setHours(t2.substr(6, 2), t2.substr(9, 2), 0, 0);
+      Logger.log(
+  'START_CHECK_CASE2 | t2="%s" | startMs2=%s | isNull=%s',
+  t2,
+  startMs2,
+  startMs2 === null
+);
+    
+    // 🆕 ACTA: omple A<newNum> amb la nova data/hora (no sabem quin era l’old)
+    try {
+      if (typeof computeStartEndForRow_ === 'function' && typeof FillActaHeader_ === 'function') {
+        const [start, end] = computeStartEndForRow_(sh, row, pa.day);
+        FillActaHeader_(pa.newNum, start, end);
+      }
+    } catch(_) {}
+    }
+    const changed = renamePackTitles_(
+      calPla,
+      new Date(pa.day),
+      pa.centre,
+      String(pa.newNum),
+      startMs2
+    );
+    clearPasteAwaiting_(sh, row);
+    return changed;
+  }
+
+  return 0;
+}
+
+
+/***** RENAME dels títols del pack d'una visita (calendari del Pla) *****/
+function renamePackTitles_(calPla, dayDate, centreName, newNum, startMs){
+  if (!calPla || !dayDate || !centreName || !newNum) return 0;
+
+  var events = calPla.getEventsForDay(dayDate);
+  var changed = 0;
+
+  // Escapa el nom del centre per a regex
+  var centreEsc = centreName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // 1) Principal del Pla:  "<codi>.A<num> <centre> - <motiu>"
+  var reMain = new RegExp('^((?:[^\\s]+\\.)?)A(\\d+)\\s+' + centreEsc + '(.*)$', 'i');
+  //var reMain = new RegExp('^((?:[^\\s]+\\.)?)A(\\d+)\\s*(.*)$', 'i');
+
+
+  // 2) Tasques: "T: Preparació/Redactar acta actuació <num> amb el centre <centre>"
+  var reTask = new RegExp('^(T:\\s*(?:Preparació|Redactar acta)\\s+actuació)\\s*(\\d+)\\s*(amb el centre\\s+' + centreEsc + '.*)$', 'i');
+
+  for (var i = 0; i < events.length; i++){
+    var t = String(events[i].getTitle() || '');
+     //Si tenim hora d'inici original, acota al mateix inici
+    if (startMs) {
+      var evStart = events[i].getStartTime();
+      if (+evStart !== +startMs) continue;
+
+      //var delta = Math.abs(+evStart - +startMs);
+      //if (delta > 60000) continue;
+    }
+//   if (startMs) {
+//   var evStart = events[i].getStartTime();
+//   var deltaMs = +evStart - +startMs;
+
+//   Logger.log(
+//     'START_CHECK | title="%s" | evStart=%s (%d) | startMs=%s (%d) | deltaMs=%d',
+//     events[i].getTitle(),
+//     Utilities.formatDate(evStart, Session.getScriptTimeZone(), 'HH:mm:ss.SSS'),
+//     +evStart,
+//     Utilities.formatDate(new Date(startMs), Session.getScriptTimeZone(), 'HH:mm:ss.SSS'),
+//     +startMs,
+//     deltaMs
+//   );
+
+//   if (deltaMs !== 0) continue; // ⛔ mantenim EXACTAMENT el teu filtre actual
+// }
+
+
+    // Principal del Pla
+    var m1 = t.match(reMain);
+    if (m1){
+      var prefix = m1[1] || '';         // "" o "<codi>."
+      var tail   = m1[3] || '';          // " - <motiu>" etc.
+      var newTitle = prefix + 'A' + newNum + ' ' + centreName + tail;
+      if (newTitle !== t){
+        try { events[i].setTitle(newTitle); changed++; } catch(_){}
+      }
+      continue;
+    }
+
+    // Tasques T:
+    var m2 = t.match(reTask);
+    if (m2){
+      var newTitle2 = m2[1] + ' ' + newNum + ' ' + m2[3];
+      if (newTitle2 !== t){
+        try { events[i].setTitle(newTitle2); changed++; } catch(_){}
+      }
+      continue;
+    }
+  }
+  return changed;
+}
+// function renamePackTitles_(calPla, dayDate, centreName, oldNum, newNum, startMs) {
+//   if (!calPla || !dayDate || !centreName || !newNum) return 0;
+
+//   // Si no tenim oldNum, millor no tocar res per evitar col·lisions
+//   const targetNum = String(oldNum || '').trim();
+//   if (!targetNum) return 0;
+
+//   var events = calPla.getEventsForDay(dayDate);
+//   var changed = 0;
+
+//   // Escapa el nom del centre per a regex
+//   var centreEsc = centreName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+//   // 1) Principal del Pla: només l'A<oldNum> d'aquest centre
+//   var reMain = new RegExp('^((?:[^\\s]+\\.)?)A' + targetNum + '\\s+' + centreEsc + '(.*)$', 'i');
+
+//   // 2) Tasques: només les que porten l'oldNum
+//   var reTask = new RegExp('^(T:\\s*(?:Preparació|Redactar acta)\\s+actuació)\\s*' + targetNum + '\\s*(amb el centre\\s+' + centreEsc + '.*)$', 'i');
+
+//   for (var i = 0; i < events.length; i++) {
+//     var t = String(events[i].getTitle() || '');
+//     // Opcional: acota pel mateix inici per evitar renombrar altres visites del mateix dia
+//     if (startMs) {
+//       var evStart = events[i].getStartTime();
+//       if (+evStart !== +startMs) continue;
+//     }
+
+//     // Principal del Pla
+//     var m1 = t.match(reMain);
+//     if (m1) {
+//       var prefix = m1[1] || ''; // "" o "<codi>."
+//       var tail = m1[3] || '';   // " - <motiu>" etc. (segon grup del regex)
+//       var newTitle = prefix + 'A' + newNum + ' ' + centreName + tail;
+//       if (newTitle !== t) {
+//         try { events[i].setTitle(newTitle); changed++; } catch (_) {}
+//       }
+//       continue;
+//     }
+
+//     // Tasques T:
+//     var m2 = t.match(reTask);
+//     if (m2) {
+//       var newTitle2 = m2[1] + ' ' + newNum + ' ' + m2[3];
+//       if (newTitle2 !== t) {
+//         try { events[i].setTitle(newTitle2); changed++; } catch (_) {}
+//       }
+//       continue;
+//     }
+//   }
+//   return changed;
+// }
+
+
+/***** Helpers de dates/valors *****/
+function isEmpty_(v){ return v === undefined || v === null || v === ''; }
+function at00_(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
+
+// Llegeix la data visible de la cel·la (Date, "dd/MM/yyyy" o HYPERLINK(...;"dd/MM/yyyy"))
+function parseCellDate_(cell){
+  const v = cell.getValue();
+  if (v instanceof Date) return at00_(v);
+  let s = cell.getDisplayValue ? String(cell.getDisplayValue() || '') : String(v || '');
+  if (!s) return null;
+  const mHref = s.match(/HYPERLINK\([^;]+;\"(\d{1,2}\/\d{1,2}\/(\d{2}|\d{4}))\"\)/i);
+  if (mHref) s = mHref[1];
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!m) return null;
+  let yy = Number(m[3]); if (yy < 100) yy += 2000;
+  return at00_(new Date(yy, Number(m[2])-1, Number(m[1])));
+}
+
+// Converteix oldValue a Date (Date, "dd/MM/yyyy" o HYPERLINK(...;"dd/MM/yyyy"))
+function parseOldDate_(oldValue, cell){
+   if (oldValue === undefined || oldValue === null || oldValue === '') return null; // ✅ clau
+  // 🆕 CAS: oldValue és número (serial de data de Google Sheets)
+if (typeof oldValue === 'number' && !isNaN(oldValue)) {
+  return at00_(new Date(Math.round(oldValue) * 86400000 + Date.UTC(1899, 11, 30)));
+}
+
+// 🆕 CAS: oldValue és string numèrica ("46012.0")
+if (typeof oldValue === 'string' && /^[0-9]+(\.[0-9]+)?$/.test(oldValue.trim())) {
+  var n = parseFloat(oldValue);
+  return at00_(new Date(Math.round(n) * 86400000 + Date.UTC(1899, 11, 30)));
+}
+  if (oldValue instanceof Date) return at00_(oldValue);
+  let s = String(oldValue || (cell && cell.getDisplayValue ? cell.getDisplayValue() : '') || '');
+  if (!s) return null;
+  const mHref = s.match(/HYPERLINK\([^;]+;\"(\d{1,2}\/\d{1,2}\/(\d{2}|\d{4}))\"\)/i);
+  if (mHref) s = mHref[1];
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!m) return null;
+  let yy = Number(m[3]); if (yy < 100) yy += 2000;
+  return at00_(new Date(yy, Number(m[2])-1, Number(m[1])));
+}
+
+// Extreu el número de visita del label de la fila 2 (capçalera)
+function extractNumFromHeader_(sheet, col){
+  const label = String(sheet.getRange(ROW_NUMVISITA, col).getDisplayValue() || '');
+  const m = label.match(/\d+/);
+  return m ? String(parseInt(m[0],10)) : '';
+}
+function provaEnllacNadiu() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getActiveSheet();
+  var cell = sh.getRange("C34"); // posa aquí on tens el text TEST
+
+  var rich = SpreadsheetApp.newRichTextValue()
+    .setText("TEST LINK")
+    .setLinkUrl("https://docs.google.com/spreadsheets/d/1XQg7ZnrTsuOVdS6cToEE2iUmYcpUzd5eie0coc-yZ0I/edit?gid=1221071500#gid=1221071500&range=A6")
+    .build();
+
+  cell.setRichTextValue(rich);
+}
+
+function provaHelpText() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getActiveSheet();
+  const cell = sheet.getRange("C36");
+
+  const dv = SpreadsheetApp.newDataValidation()
+    .setAllowInvalid(true)
+    .setHelpText("Prova help text")
+    .build();
+
+  cell.setDataValidation(dv);
+}
+// function ensureCalendarOnBlanksGrid_() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sh = ss.getSheetByName(NOM_SHEET_ESTAT);
+//   if (!sh) return;
+
+//   const rg = sh.getRange('D3:AF29');
+//   const vals = rg.getValues();
+//   const dvs  = rg.getDataValidations();
+
+//   const rule = SpreadsheetApp.newDataValidation().requireDate().build();
+//   let changed = false;
+
+//   for (let r = 0; r < vals.length; r++) {
+//     for (let c = 0; c < vals[0].length; c++) {
+//       if ((vals[r][c] === '' || vals[r][c] === null) && !dvs[r][c]) {
+//         dvs[r][c] = rule;
+//         changed = true;
+//       }
+//     }
+//   }
+
+//   if (changed) rg.setDataValidations(dvs);
+// }
+function ensureCalendarOnBlanksRow_(sh, row) {
+  // 1. Filtre de files (3 a 28)
+  if (row < 3 || row > 28) return;
+
+  // 2. Agafem tota la fila (D a AF)
+  var range = sh.getRange(row, 4, 1, 29);
+  var values = range.getValues()[0];
+  
+  // REGLA 1: CALENDARI (Per a cel·les buides)
+  var dateRule = SpreadsheetApp.newDataValidation()
+    .requireDate()
+    .setAllowInvalid(true)
+    .build();
+
+  // REGLA 2: ANTICALENDARI (Per a cel·les plenes)
+  // Això és una validació "invisible" que diu que tot és correcte (=TRUE).
+  // En posar això, Google DESACTIVA el seu calendari automàtic.
+  var noCalendarRule = SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied('=TRUE') 
+    .setAllowInvalid(true)
+    .build();
+    
+  var newValidations = [];
+
+  // 3. BUCLE DE FORÇA BRUTA
+  for (var i = 0; i < values.length; i++) {
+    
+    // Si la cel·la està BUIDA -> Posa Calendari
+    if (values[i] === "") {
+      newValidations.push(dateRule);
+    } 
+    // Si la cel·la està PLENA -> Posa la regla "Invisible"
+    // (Això bloqueja el calendari natiu de Google)
+    else {
+      newValidations.push(noCalendarRule);
+    }
+  }
+
+  // 4. APLIQUEM SEMPRE
+  range.setDataValidations([newValidations]);
+}
